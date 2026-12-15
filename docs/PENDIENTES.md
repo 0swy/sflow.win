@@ -120,6 +120,39 @@ remapeos, así que necesita medirse contra el uso real de Johann antes de elegir
 **Origen:** auditoría de la Ola 3, 2026-08-01. Aprobado por Johann que quedara registrado aquí en
 vez de arreglarse en caliente.
 
+## 6. Motor local Cohere Nano y patrón híbrido de voz (SIN DISEÑAR)
+
+**Origen.** 2026-12-13. Johann vio el video de Platzi "Cómo AI sabe todo lo que dices" y pidió
+dejar esto en el plan de Vflow, sin implementarlo todavía. En OPS ya se adoptó el modelo (ver abajo).
+
+**Evidencia medida.** En la GTX 1060, con 20 min de audio en español, Cohere Transcribe 2.0 Nano
+(`CohereLabs/cohere-transcribe-2.0-nano`, Apache 2.0, 450M parámetros) tardó 22 s, contra 112 s
+de faster-whisper large-v3-turbo int8. Tuvo una discrepancia algo menor (2,8 % contra 3,3 %,
+medida frente a los subtítulos automáticos de YouTube, así que no es WER verdadero), usó 2,4 GB de
+VRAM y da **marcas de tiempo por palabra**. Detalle completo en
+`C:\OPS\skills-on-demand\biblioteca-modelos\investigaciones\2026-12-13-voz-stt\`
+(`_context.md` y `resultados-pc-gtx1060.md`). Ya es el motor por defecto de la skill OPS
+`transcribir-video`, con respaldo automático a faster-whisper. Su código sirve de referencia.
+
+**Qué haría en Vflow (opciones, ninguna decidida):**
+- (a) **Motor local opcional `cohere-nano`** junto a `small`/`medium` en `core/backends/local_backend.py`.
+  Costo: PyTorch cu126 son unos 4,6 GB en el empaquetado (ver §1, build del .exe) y cu126 deja de
+  publicarse en PyTorch 2.15. Pascal (sm_61) solo con cu126. Alternativa más ligera por medir:
+  sherpa-onnx tiene un puerto de Cohere Transcribe.
+- (b) **Borrador local + revisión al cerrar la reunión.** El enganche está en `MeetingSession.stop()`,
+  antes de `generate_minutes` (`core/meeting.py` ~657-690). Hoy faltan tres cosas: marcas finas (los
+  segmentos llevan `window_start` de ventanas de 12-22 s; pedir marcas por palabra), guardar ambas
+  versiones del transcript y, si la revisión debe re-transcribir, persistir el audio de la reunión,
+  que hoy se descarta y choca con la promesa de privacidad. La revisión respeta "Yo/Ellos" por canal
+  como dato de entrada.
+- (c) **Respuesta rápida + "déjame pensar" + modelo potente** en el chat de reuniones
+  (`core/assistant.py::answer_live`, `_needs_reasoning` ~721; `/api/meetings/chat`). Hoy
+  `reasoning` solo tiene efecto con OpenRouter. Haría falta respuesta en dos fases (SSE o polling).
+  La voz hablada sigue descartada en vivo (ver "Descartado"). Referentes reales: OpenAI
+  GPT-Realtime-2 (preambles), LiveKit Agents (delegación a subagente) y Pipecat.
+- (d) **Diarización de la pista "Ellos"** (3+ remotos) con sherpa-onnx: ver el ajuste medido en
+  `resultados-pc-gtx1060.md`, sección "Diarización: ajuste", antes de elegir modelo y umbral.
+
 ## Decisiones de diseño que NO revisar sin motivo
 
 - En modo local nada sale a internet; el fallback a Groq es opt-in explícito (`GROQ_FALLBACK`, default false).
